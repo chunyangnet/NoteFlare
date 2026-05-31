@@ -1,0 +1,549 @@
+# NoteFlare Implementation Status
+
+Last updated: 2026-05-31
+
+This file is the local recovery anchor for Codex context compaction. Treat the current worktree plus this file as the source of truth before continuing work.
+
+## Objective
+
+Build the complete NoteFlare v1 project described by:
+
+- `README.md`
+- `docs/product-dev-concept-v1.md`
+- `docs/framework-installation-v1.md`
+- `docs/data-model-api-v1.md`
+- `docs/theme-ui-spec-v1.md`
+- `docs/mvp-roadmap-v1.md`
+- `docs/open-questions-v1.md`
+- `docs/pre-dev-check-v1.md`
+- `docs/deployment-operations-v1.md`
+- `docs/static-export-v1-1.md`
+
+## Current Build State
+
+- Project was documentation-only at the start of implementation.
+- A Next.js App Router project now exists inside the existing `NoteFlare/` directory; existing docs were preserved.
+- Supabase must work as the production source of truth, but local fallback seed data is currently used when Supabase environment variables are missing. This keeps the frontend buildable before a Supabase project is configured.
+- Dependency set was installed with `npx --yes pnpm@10.12.1 install`.
+- Next was upgraded from the initially requested `15.3.3` to `16.2.6` after pnpm reported a security advisory for the older version.
+- NoteFlare v1 implementation scope is complete as of 2026-05-30. Remaining work is production configuration, real Supabase project setup, and deployment-specific secrets, not missing local v1 code.
+- NoteFlare v1.1 static public-site export is complete as of 2026-05-30.
+- NoteFlare v1.2 static export quality gate is complete as of 2026-05-30. Static exports now build with `NOTEFLARE_STATIC_EXPORT=1`, hide public admin entry points, render public comment/contact forms as read-only notices, and verify the generated artifact with `verify:static`.
+- NoteFlare v1.3 external asset settings are complete as of 2026-05-30. `cdn.asset_map` is now mapped from Supabase settings and can inject allowlisted external styles/scripts into the public layout when `cdn.external_assets_enabled` is true.
+- NoteFlare v1.4 builtin plugin runtime behavior is complete as of 2026-05-30. Public plugin settings now control SEO metadata/JSON-LD and Shiki Markdown code highlighting, including optional line numbers and copy buttons.
+- NoteFlare v1.5 builtin plugin admin UX is complete as of 2026-05-30. `/admin/plugins` now uses typed controls for SEO/code-highlighting plugin config, and the post editor can show SEO completeness hints when the SEO plugin enables them.
+- NoteFlare v1.6 live SEO hints are complete as of 2026-05-30. The SEO completeness panel now updates while admins edit title, slug, excerpt, cover URL, SEO fields, and Markdown body.
+- NoteFlare v1.7 structured settings UX and Turnstile policy wiring are complete as of 2026-05-30. Admin settings pages now show typed setting cards, and Turnstile protection is controlled by the stored security settings per login/comment/contact scenario.
+- NoteFlare v1.8 structured navigation link editing is complete as of 2026-05-31. Admin settings now edit `navigation.items` and `footer.links` with row-based link controls instead of requiring hand-written JSON.
+- NoteFlare v1.9 structured CDN asset-map editing is complete as of 2026-05-31. Admin CDN settings now edit allowed hosts, stylesheets, scripts, SRI, loading strategy, cross-origin mode, and data attributes without requiring hand-written JSON.
+- NoteFlare v1.10 CDN asset-map pre-save validation is complete as of 2026-05-31. Admin CDN settings now preview whether saved assets are active, inactive, skipped, or normalized using the same shared URL/SRI/data rules as the public runtime resolver.
+- NoteFlare v1.11 usage limit overrides are complete as of 2026-05-31. `/admin/usage` can now score provider metrics against environment-configured limits instead of relying on hard-coded vendor plan values.
+- NoteFlare v1.12 production readiness diagnostics are complete as of 2026-05-31. `/admin/maintenance` now shows a server-side deployment checklist for required env vars and operational policy readiness without exposing secret values.
+- NoteFlare v1.13 navigation/footer link pre-save validation is complete as of 2026-05-31. Structured link settings now filter unsafe public href values before writing JSON and show row-level save warnings.
+- NoteFlare v1.14 public link safety hardening is complete as of 2026-05-31. Navigation/footer link validation now uses a shared helper in both the structured editor and Supabase settings mapper, so advanced JSON edits and legacy database values are filtered before public rendering too.
+- NoteFlare v1.15 server-side site setting normalization is complete as of 2026-05-31. `updateSettingAction` now rejects unknown setting keys and normalizes known setting values before writing, so advanced key/value edits cannot bypass the same constrained types used by structured forms and runtime mappers.
+- NoteFlare v1.16 public links directory is complete as of 2026-05-31. `/links` now renders the configured navigation/footer links instead of a placeholder, using the same filtered settings data and hiding `/admin` links during static export.
+- NoteFlare v1.17 comment/contact API settings mapping is complete as of 2026-05-31. `/api/comments` and `/api/contact` now reuse `mapSettings`, so submitted comments/messages honor the same normalized settings shape used by public pages and admin reads.
+- NoteFlare v1.18 static links-page verification is complete as of 2026-05-31. `verify:static` now checks that `/links` is exported, contains the configured directory UI or empty state, and has not regressed to the old placeholder copy.
+- NoteFlare v1.19 CDN runtime readiness diagnostics are complete as of 2026-05-31. `/admin/maintenance` now checks the saved CDN settings through the public `resolveExternalAssets` runtime resolver and warns when enabled external assets would be empty or skipped.
+- NoteFlare v1.20 static export public-origin readiness diagnostics are complete as of 2026-05-31. `/admin/maintenance` now reports whether `NOTEFLARE_EXPORT_PUBLIC_URL` is absent, invalid, local/non-HTTPS, or production-ready before publishing `out-static`.
+- NoteFlare v1.21 strict static export public-origin verification is complete as of 2026-05-31. `verify:static` now supports `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, turning missing/invalid/non-production `NOTEFLARE_EXPORT_PUBLIC_URL` from a warning into a release-blocking failure.
+- NoteFlare v1.22 RSS/sitemap public-origin content verification is complete as of 2026-05-31. When a production `manifest.publicOrigin` is present, `verify:static` now checks that exported `rss.xml` and `sitemap.xml` contain that origin and no longer contain the crawl/configured origin.
+- NoteFlare v1.23 robots.txt route and static verification are complete as of 2026-05-31. The public app now serves `/robots.txt`, static export includes it, and `verify:static` checks its directives and public-origin rewrite.
+- NoteFlare v1.24 static manifest page-output completeness verification is complete as of 2026-05-31. `verify:static` now maps every `manifest.pages` path to the expected output file and fails if any page path is unsafe or missing on disk.
+- NoteFlare v1.25 static SEO manifest verification is complete as of 2026-05-31. `verify:static` now requires `rss.xml`, `sitemap.xml`, and `robots.txt` in `manifest.files`, and checks that the robots `Sitemap:` directive points to the expected `/sitemap.xml` URL for the active export origin.
+- NoteFlare v1.26 settings save feedback UX is complete as of 2026-05-31. Admin settings pages now read `saved`/`error` query state and show human-readable feedback for server-side setting normalization failures such as unknown keys, invalid JSON, invalid booleans, invalid numbers, invalid values, missing service-role env, and failed saves.
+- NoteFlare v1.27 static asset manifest completeness verification is complete as of 2026-05-31. `verify:static` now checks every `manifest.assets` path maps to a safe output file, exists on disk, and is also listed in `manifest.files`.
+- NoteFlare v1.28 static output manifest reverse-coverage verification is complete as of 2026-05-31. `verify:static` now checks every real output file, excluding `noteflare-static-manifest.json` itself, is listed in `manifest.files`.
+- NoteFlare v1.29 static manifest schema validation is complete as of 2026-05-31. `verify:static` now requires the manifest to be a JSON object and checks that `pages`, `assets`, and `files` are string arrays before deeper file/path validation.
+- NoteFlare v1.30 static manifest metadata validation is complete as of 2026-05-31. `verify:static` now validates `exportedAt`, origin fields, `staticExportMode`, warnings, and post-process replacement counters before deeper content checks.
+- NoteFlare v1.31 static post-process replacement zero-count gate is complete as of 2026-05-31. When `manifest.staticExportMode` is true, `verify:static` now fails if admin links, comment forms, or contact forms needed post-process removal instead of being omitted by the static render path.
+- NoteFlare v1.32 sitemap/manifest public-page parity verification is complete as of 2026-05-31. `verify:static` now checks every `sitemap.xml` `<loc>` path is an exported public manifest page, rejects duplicate/query/hash/origin-mismatched sitemap entries, and fails if any public manifest HTML page is missing from the sitemap.
+- NoteFlare v1.33 RSS/manifest post-page parity verification is complete as of 2026-05-31. `verify:static` now checks RSS item links and GUIDs use the active export origin, contain no query/hash, map to exported public post pages, have no duplicate post paths, and cover every exported public post page.
+- NoteFlare v1.34 static private-route boundary verification is complete as of 2026-05-31. `verify:static` now fails if manifest pages/assets/files, sitemap locs, or RSS item links/GUIDs expose `/admin`, `/api`, or `/auth` paths in the public static artifact.
+- NoteFlare v1.35 static export artifact readiness diagnostics are complete as of 2026-05-31. `/admin/maintenance` now reads the default `out-static/noteflare-static-manifest.json` and reports the latest static export timestamp, manifest file count, public origin, and manifest warnings inside the production readiness panel.
+- NoteFlare v1.36 static export artifact freshness and origin alignment diagnostics are complete as of 2026-05-31. `/admin/maintenance` now warns when the latest static export is stale, ahead of the server clock, missing a public origin, or mismatched against the current `NOTEFLARE_EXPORT_PUBLIC_URL`.
+- The generated `out-static/` directory is build output and is ignored by ESLint/git.
+- After `check:static`, `.next/` is left as a static-export-mode production build. Run `npx --yes pnpm@10.12.1 build` again before using `.next/` as a normal dynamic deployment artifact.
+
+## Completion Scope From Docs
+
+- Phase 0: Next.js + Supabase skeleton, migration/RLS, admin auth gate, theme/admin layout.
+- Phase 1: public content frontend, Markdown rendering/sanitizing, RSS, sitemap, static search.
+- Phase 2: admin writing flow, Markdown editor, drafts/publish/import, revalidation.
+- Phase 3: comments/contact/moderation, Turnstile hooks, privacy-preserving hashes.
+- Phase 4: plugin registry, SEO/code-highlighting plugins, settings for site/theme/comments/contact/security/CDN/navigation/announcement.
+- Phase 5: usage dashboard with Vercel/Supabase adapters, cached snapshots, health scoring, fallback links.
+- Phase 6: import/export, cleanup, backup reminders, maintenance/static-degradation support, deployment docs.
+
+## Context Rules For Future Turns
+
+- Inspect this file and `rg --files NoteFlare` before relying on conversation memory.
+- Keep decisions in this file when they materially affect architecture or remaining work.
+- Do not mark the thread goal complete until each phase above has direct evidence from files, commands, and runtime/test/build output.
+
+## Implemented So Far
+
+- Package/config files added for Next.js 16, React 19, TypeScript, ESLint, Tailwind v4, and pnpm.
+- Public site routes added: `/`, `/posts/[slug]`, `/categories/[slug]`, `/tags/[slug]`, `/archive`, `/search`, `/about`, `/links`, `/contact`, `/rss.xml`, `/sitemap.xml`.
+- Public theme components added: header, footer, featured grid, post card, sidebar, article layout, comments.
+- Markdown rendering pipeline added with `remark`, `rehype`, heading anchors, and sanitization.
+- Static search index added using published content data.
+- Admin route structure added with public `/admin/login` and protected `/admin/(protected)` layout.
+- Admin pages added for dashboard, posts, editor, taxonomy, comments, messages, media, plugins, usage, import/export, maintenance, and all documented settings sections.
+- CodeMirror editor component added for Markdown drafting, local autosave, word/character status, local draft reset, and admin-only rendered preview.
+- Post editor supports post/page/note type, draft/publish/private/trash status, slug, category, tags, cover URL, excerpt, SEO fields, and comment toggle.
+- Taxonomy management added for categories and tags, including create/update/delete actions and public revalidation.
+- Plugin registry added for built-in SEO and code-highlighting plugins.
+- Comment/contact API handlers added with Zod validation, honeypot support, optional Turnstile verification, privacy-preserving email/IP/user-agent hashes, settings-aware open/closed/default-status behavior, database moderation rules, and Supabase service-client inserts when configured.
+- Comment admin supports approve/spam/trash/delete plus owner replies that can approve the parent comment.
+- Moderation rules added for keyword, email hash, IP hash, and URL domain with pending/spam/block actions.
+- Usage dashboard includes provider health scoring, suggested actions, cached `usage_snapshots`, Supabase SQL metrics, Vercel billing charges API adapter, Supabase Management API usage adapter, and manual guidance snapshots when provider tokens are missing.
+- Supabase migration `supabase/migrations/0001_initial.sql` added with core tables, indexes, triggers, RLS helper, public read policies, admin policies, and default settings/plugin rows.
+- `supabase/seed.sql` added with administrator promotion instructions.
+- Supabase Magic Link request flow added at `/admin/login`, with `/auth/callback` session exchange and admin role gating through `profiles.role = admin`.
+- Supabase session refresh added through Next 16 `src/proxy.ts`.
+- Public repository reads now try Supabase first for settings, posts/pages, categories, tags, and approved comments, then fall back to local demo data when Supabase is not configured or unavailable.
+- Admin server actions added for post save/publish/private/trash, taxonomy management, settings update, plugin config/toggle, comment moderation/reply, message moderation, media upload/record creation/cleanup, Markdown import, JSON import, and maintenance cleanup.
+- Protected admin reads now use service-role Supabase first for posts, categories, tags, comments, messages, media, dashboard stats, plugin settings, moderation rules, and maintenance stats, then fall back to local demo data when Supabase is not configured.
+- Import/export added: Markdown and JSON imports create draft posts; admin-only export endpoints provide JSON and Markdown backups.
+- Contact message inbox added with service-role reads, fallback demo data, and admin actions for read/archive/spam/delete.
+- Media library added with service-role reads, fallback demo data, Supabase Storage image upload, media-record creation, 2 MB validation, and unused-media cleanup against post cover/Markdown references.
+- Maintenance mode settings added; public site layout now renders a maintenance notice when `maintenance.enabled` is true while admin remains available.
+- Maintenance page added for cleanup of spam/trash comments, archived/spam messages, old audit logs, old usage snapshots, unused media, backup links, and maintenance/static-degradation reminders.
+- Local Supabase schema type layer added at `src/lib/supabase/database.types.ts` and wired into browser/server/public/middleware clients.
+- Deployment and operations manual added at `docs/deployment-operations-v1.md`, covering environment variables, Supabase setup, backups, cleanup, maintenance mode, static degradation, domestic access limits, and release checks.
+- v1.1 static export added through `scripts/export-static-site.mjs` and `npm run export:static` / `npx --yes pnpm@10.12.1 export:static`.
+- Static export crawls a production Next server from `/sitemap.xml`, writes public HTML pages plus `/rss.xml` and `/sitemap.xml`, copies referenced local `/_next/static` assets, and writes `out-static/noteflare-static-manifest.json`.
+- Static export intentionally does not enable Next's full `output: "export"` mode because the same app still contains dynamic admin, auth, API, comments, contact, and usage routes.
+- Static export supports `NOTEFLARE_EXPORT_PUBLIC_URL`, `NOTEFLARE_STATIC_OUT_DIR`, `NOTEFLARE_EXPORT_PORT`, `NOTEFLARE_EXPORT_SOURCE_URL`, and `NOTEFLARE_STATIC_EXPORT`; `.env.example`, `docs/static-export-v1-1.md`, `docs/deployment-operations-v1.md`, README, and `/admin/import` now document the flow.
+- Static export has output-directory safety checks, recursive asset queueing for CSS-discovered resources, source/default-origin URL rewriting, local production-server shutdown, and manifest warnings.
+- `next.config.ts` sets `images.unoptimized = true` so static HTML references original image URLs instead of requiring the dynamic `/_next/image` optimizer endpoint.
+- v1.2 static export mode added in `src/lib/env.ts` and wired into `SiteHeader`, `SiteFooter`, `CommentList`, and `/contact` so static artifacts are public/read-only without depending on brittle HTML rewriting.
+- `scripts/export-static-site.mjs` now emits manifest format `noteflare-static-export-v1.2`, records `staticExportMode` and `postProcessReplacements`, and automatically runs a production build with `NOTEFLARE_STATIC_EXPORT=1` before crawling when `NOTEFLARE_EXPORT_SOURCE_URL` is not set.
+- `scripts/verify-static-site.mjs` added and exposed through `verify:static`; `check:static` runs export plus verification.
+- `verify:static` checks the manifest, required files, manifest file containment, static contact notices, and exported HTML/XML for development origin, dynamic Next image endpoint, public API form/link, and public admin-link residue.
+- v1.3 external asset resolver added at `src/lib/assets/external-assets.ts`. It defaults to no third-party output, accepts only `https:` URLs, rejects credentials/local hosts/`latest` URLs, limits jsDelivr mode to `cdn.jsdelivr.net`, requires custom mode hosts to be listed in `cdn.asset_map.allowedHosts`, preserves valid SRI, and normalizes data attributes.
+- Root layout now injects resolved external stylesheets in `<head>` and resolved scripts with `next/script`; invalid or disallowed configured assets are skipped.
+- `cdn.asset_map` was added to public-safe Supabase settings RLS and the migration seed with an empty safe default; `supabase/migrations/0002_cdn_asset_map_public_setting.sql` upgrades existing projects that already ran `0001_initial.sql`.
+- v1.4 plugin config normalization added in `src/plugins/registry.ts`; admin-submitted config is filtered against each builtin plugin schema before saving.
+- Public repository reads now expose builtin plugin settings through `getPublicPluginStates`, with a `plugins` cache tag and fallback to builtin defaults when Supabase is not configured.
+- `noteflare-code-highlight` now drives Shiki-backed Markdown code block rendering for public pages, admin previews, saved post HTML, and imports. Invalid themes fall back to `github-light`; unknown languages keep the original sanitized code block.
+- `noteflare-code-highlight` also controls optional line-number styling and the global copy-code button script in `src/app/layout.tsx`.
+- `noteflare-seo` now controls canonical/OpenGraph/Twitter metadata and per-post JSON-LD Article output.
+- Builtin plugin settings are public-readable through Supabase RLS for only `noteflare-seo` and `noteflare-code-highlight`. `supabase/migrations/0003_public_builtin_plugin_settings.sql` upgrades projects that already ran the initial migration.
+- v1.5 structured plugin forms added at `/admin/plugins`; SEO and code-highlighting options are edited through typed checkboxes/selects while normalized JSON remains visible for audit/debugging.
+- `updatePluginAction` now accepts structured `config.*` fields and still preserves the previous JSON textarea fallback for future/unknown plugin forms.
+- `noteflare-seo.config.completenessHints` is now part of `SeoRuntimeOptions`.
+- `src/components/admin/SeoCompletenessPanel.tsx` added. New/edit post sidebars render SEO completeness hints when the SEO plugin is enabled and `completenessHints` is true. Checks cover title length, description length, slug, cover image, and body length.
+- v1.5 required no database migration; it builds on the v1.4 public builtin plugin settings and existing plugin schema normalization.
+- v1.6 converted `SeoCompletenessPanel` to a lightweight client component that listens to its nearest post form and recalculates the score as fields change.
+- `MarkdownEditor` now dispatches a bubbling `input` event from its hidden form textarea whenever CodeMirror content changes, so non-React form observers such as SEO hints receive live body updates.
+- v1.6 intentionally keeps the client SEO scorer lightweight and separate from the trusted server Markdown renderer/Shiki pipeline.
+- v1.6 required no database migration.
+- v1.7 replaced the generic admin setting key/value screen with structured per-setting cards in `src/components/admin/SettingsPanel.tsx`; each card still saves through `updateSettingAction`, and an advanced key/value form remains available.
+- `SiteSettings` now includes `security.turnstile_enabled`, `security.turnstile_protect_login`, `security.turnstile_protect_comments`, and `security.turnstile_protect_contact`.
+- `getAdminSiteSettings()` was added to `src/lib/admin/repository.ts` so protected settings pages read the full service-role setting set instead of the public RLS-limited setting set.
+- Public settings RLS now includes the Turnstile scenario booleans so public comment/contact forms can decide whether to render the Turnstile widget when protection is enabled.
+- Comment, contact, and admin-login Turnstile verification now only runs when both `security.turnstile_enabled` and the relevant scenario flag are true. When enabled, the relevant form renders the Cloudflare Turnstile widget if `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is set.
+- `supabase/migrations/0004_security_turnstile_defaults.sql` adds missing Turnstile security defaults and upgrades existing projects' public-safe settings RLS.
+- v1.8 added `src/components/admin/LinkListSettingForm.tsx`, a client-side row editor for arrays of `{ label, href }` links.
+- `SettingsPanel` now uses the link row editor for `navigation.items` and `footer.links`, serializing back to the existing JSON setting value before submitting through `updateSettingAction`.
+- Empty navigation/footer link rows are ignored before saving; the advanced key/value form remains available for direct JSON edits.
+- v1.9 added `src/components/admin/CdnAssetMapSettingForm.tsx`, a client-side structured editor for `cdn.asset_map`.
+- `SettingsPanel` now uses the CDN asset-map editor on `/admin/settings/cdn`, serializing allowed hosts, stylesheet rows, script rows, loading strategy, cross-origin mode, SRI, media, and script data attributes back to the existing JSON setting before submitting through `updateSettingAction`.
+- Empty CDN asset rows are ignored before saving; script data-attribute JSON is filtered to string/number/boolean values; the existing runtime resolver in `src/lib/assets/external-assets.ts` remains the authoritative public-output safety gate.
+- v1.10 extracted shared CDN validation/normalization helpers to `src/lib/assets/cdn-rules.ts`; `src/lib/assets/external-assets.ts` now uses those helpers for public output.
+- `CdnAssetMapSettingForm` now shows a pre-save check for the currently saved CDN enable switch/provider, covering inactive local/disabled states, jsDelivr/custom host rules, HTTPS-only URLs, credentialed/private/latest URLs, SRI format, automatic crossOrigin defaults, and script data-attribute normalization.
+- `SettingsPanel` passes the current `cdn.external_assets_enabled` and `cdn.provider` values into the CDN asset-map editor so the warning panel matches the actual runtime context.
+- v1.11 added `src/lib/usage/limits.ts`, which supports usage limit overrides through `NOTEFLARE_USAGE_LIMITS_JSON` or per-metric `NOTEFLARE_USAGE_LIMIT_<PROVIDER>_<METRIC_KEY>` environment variables.
+- Usage snapshots now apply current environment limit overrides while reading and before caching refreshed rows, so `/admin/usage` health scoring can reflect deployment-specific Vercel/Supabase plans without a migration.
+- `UsagePanel` now labels each metric limit as `ENV limit`, `Snapshot limit`, or `No limit`, and shows the exact env var key when a single-metric override is active.
+- `.env.example` documents the JSON override plus common Supabase/Vercel metric override keys.
+- v1.12 added `src/lib/admin/readiness.ts`, a server-side production readiness helper that checks env/policy state without returning secret values.
+- `src/components/admin/ProductionReadinessPanel.tsx` renders readiness checks with blocker/warning/ready summaries.
+- `/admin/maintenance` now includes the production readiness panel in the operations sidebar, covering Supabase public/service env, production site URL, demo admin bypass, hash salt strength, Turnstile env pairing against current settings, usage provider tokens, and usage limit override configuration.
+- v1.13 upgraded `src/components/admin/LinkListSettingForm.tsx` with link validation and a pre-save check panel for `navigation.items` and `footer.links`.
+- Structured link settings now serialize only rows with a non-empty label and a safe href: internal paths/fragments, `http:`, `https:`, `mailto:`, or `tel:`. Protocol-relative URLs, credentialed URLs, unsupported protocols such as `javascript:`, and hrefs containing spaces/control characters are skipped before saving.
+- Link rows now warn before save for review-sensitive values such as `/admin` links and `http:` external links, while empty rows remain ignored.
+- v1.14 added `src/lib/links/public-links.ts`, a shared public link validation and cleaning helper for navigation/footer links.
+- `LinkListSettingForm` now uses the shared public link helper for pre-save diagnostics and serialization instead of carrying a private copy of the rules.
+- `src/lib/data/supabase-mappers.ts` now filters `navigation.items` and `footer.links` through `cleanPublicLinks`, preventing advanced key/value edits or older database rows from bypassing the public link safety rules.
+- v1.15 added `src/lib/settings/site-settings.ts`, a shared server-side normalizer for known `site_settings` keys.
+- `updateSettingAction` now calls `normalizeSiteSettingValue` before upserting `site_settings`, rejecting unknown keys and returning specific error codes for invalid JSON, booleans, numbers, enums, or values.
+- The normalizer clamps `comments.close_after_days`, constrains theme/contact/comment/CDN enum values, cleans public navigation/footer links, and normalizes CDN asset-map hosts, SRI, crossOrigin, strategy, and data attributes before storage.
+- v1.16 replaced the placeholder `/links` page with a real public directory that reads `getSiteSettings()`, merges `navigation.items` and `footer.links`, deduplicates by href, labels link source/kind, and keeps static export mode from exposing `/admin` links.
+- The `/links` page remains static/ISR-friendly with `revalidate = 300` and uses the same sanitized settings path as the header/footer.
+- v1.17 updated `/api/comments` and `/api/contact` to map fetched `site_settings` rows through `mapSettings` instead of maintaining route-local boolean/number/status parsers.
+- Comment submission now uses the mapped settings object for `comments.enabled`, `comments.close_after_days`, `comments.default_status`, and Turnstile comment protection in one read path.
+- Contact submission now uses the mapped settings object for `contact.enabled`, `contact.default_status`, and Turnstile contact protection in one read path.
+- v1.18 extended `scripts/verify-static-site.mjs` so the static export manifest must include `/links`, `out-static/links/index.html` must exist, the page must contain the current links directory heading/count plus either the directory index or empty state, and the old placeholder copy is treated as a verification failure.
+- v1.19 added an external-asset production readiness check in `src/lib/admin/readiness.ts`.
+- The readiness check reuses `resolveExternalAssets(settings)` from the public runtime path, so `/admin/maintenance` reports whether CDN settings are inactive, missing custom hosts, empty, fully skipped, partially skipped, or ready to inject.
+- This complements the CDN setting form pre-save diagnostics with a release-time check visible from the maintenance page.
+- v1.20 added a static export public-origin readiness check in `src/lib/admin/readiness.ts`.
+- The maintenance page now surfaces `NOTEFLARE_EXPORT_PUBLIC_URL` status so static publishers know when RSS, sitemap, and absolute site URLs can be rewritten to the final HTTPS origin.
+- v1.21 extended `scripts/verify-static-site.mjs` with `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL`.
+- By default, missing or non-production `manifest.publicOrigin` remains a warning for local verification; with the strict flag enabled, the same condition fails `verify:static`.
+- `.env.example` and `docs/static-export-v1-1.md` now document the strict static publishing flag.
+- v1.22 extended `scripts/verify-static-site.mjs` with RSS/sitemap public-origin content assertions.
+- When `manifest.publicOrigin` is a production HTTPS origin, `verify:static` checks `out-static/rss.xml` and `out-static/sitemap.xml` for that origin and fails if either file still contains `manifest.sourceOrigin` or `manifest.configuredSiteOrigin`.
+- v1.23 added `src/app/robots.txt/route.ts`, returning `User-agent: *`, `Allow: /`, `Disallow: /admin`, `Disallow: /api`, and an absolute sitemap URL.
+- `scripts/export-static-site.mjs` now exports `/robots.txt` alongside `/rss.xml` and `/sitemap.xml`.
+- `scripts/verify-static-site.mjs` now requires `/robots.txt` in the manifest/output, validates key robots directives, and includes robots in public-origin content rewrite checks when `manifest.publicOrigin` is production-ready.
+- v1.24 extended `scripts/verify-static-site.mjs` so every `manifest.pages` entry is converted to its expected output file and checked on disk.
+- Unsafe page paths and missing page output files now fail static verification before a static artifact can be published.
+- v1.25 extended `scripts/verify-static-site.mjs` so `manifest.files` must include `rss.xml`, `sitemap.xml`, and `robots.txt`.
+- `robots.txt` verification now extracts `Sitemap:` directives and requires the expected absolute `/sitemap.xml` URL, using `manifest.publicOrigin` when present and falling back to `manifest.sourceOrigin` for local exports.
+- v1.26 updated `src/components/admin/SettingsPanel.tsx` with a server-rendered settings feedback panel.
+- The feedback panel translates `saved` and settings `error` query parameters into actionable admin copy for `supabase-service-env`, `invalid-setting`, `unknown-setting`, `invalid-json`, `invalid-boolean`, `invalid-number`, `invalid-value`, and `setting-save-failed`.
+- All `/admin/settings/*` page entries now pass `searchParams` into `SettingsPanel`, so structured cards and the advanced key/value form share the same save/error feedback surface.
+- v1.27 extended `scripts/verify-static-site.mjs` so every `manifest.assets` entry must be a safe site-relative asset path with a corresponding file in `out-static`.
+- Static verification also requires every asset output path to be present in `manifest.files`, keeping the asset list, file list, and on-disk output consistent before publishing.
+- v1.28 extended `scripts/verify-static-site.mjs` with reverse output coverage: every file discovered by walking `out-static`, other than the manifest file itself, must be present in `manifest.files`.
+- This catches stale or untracked static output files before publishing and complements the existing forward manifest-file existence checks.
+- v1.29 hardened `scripts/verify-static-site.mjs` manifest parsing by requiring the manifest value to be a JSON object.
+- Static verification now validates that `manifest.pages`, `manifest.assets`, and `manifest.files` are arrays of strings before using them for path, file, SEO, and asset assertions.
+- v1.30 extended `scripts/verify-static-site.mjs` metadata checks so `manifest.exportedAt` must be parseable, `sourceOrigin` must be a valid origin, optional `configuredSiteOrigin`/`publicOrigin` must be valid origin strings when present, `staticExportMode` must be boolean, `warnings` must be a string array, and `postProcessReplacements` counters must be non-negative integers.
+- These metadata checks make malformed static manifests fail with explicit verifier errors before publish-time SEO, resource, and content assertions run.
+- v1.31 tightened `scripts/verify-static-site.mjs` static-mode behavior: when `manifest.staticExportMode` is true, `postProcessReplacements.adminLinks`, `postProcessReplacements.commentForms`, and `postProcessReplacements.contactForms` must all be zero.
+- This prevents a regression where the static export passes only because post-processing stripped public admin links or dynamic submit forms after rendering.
+- v1.32 extended `scripts/verify-static-site.mjs` with sitemap/manifest parity checks. Sitemap `<loc>` entries must use the active export origin, contain no query string or hash, be unique by path, and map to public manifest pages.
+- Static verification also checks the reverse direction: every public HTML page listed in `manifest.pages`, excluding `/rss.xml`, `/sitemap.xml`, and `/robots.txt`, must appear in `sitemap.xml` before publishing.
+- v1.33 extended `scripts/verify-static-site.mjs` with RSS/manifest parity checks. RSS item links and GUIDs must use the active export origin, contain no query string or hash, agree with each other by path, be unique by post path, and map to exported public post pages.
+- Static verification also checks the reverse direction for posts: every `/posts/...` public page in `manifest.pages` must appear as an RSS item before publishing.
+- v1.34 added a static private-route boundary to `scripts/verify-static-site.mjs`: manifest pages, manifest assets, manifest files, sitemap locs, and RSS item links/GUIDs must not expose `/admin`, `/api`, or `/auth` paths.
+- This complements the HTML document scan for visible admin/API links by catching private or dynamic routes in machine-readable static metadata before publishing.
+- v1.35 added `getStaticExportArtifactChecks` in `src/lib/admin/readiness.ts` and wired it into `/admin/maintenance`.
+- The maintenance readiness panel now inspects the default `out-static/noteflare-static-manifest.json` for last export time, file count, public origin readiness, and manifest warnings. Custom `NOTEFLARE_STATIC_OUT_DIR` paths are intentionally not inspected by the web UI to keep Next file tracing scoped; the panel tells admins to run `verify:static` for custom output directories.
+- v1.36 extended `getStaticExportArtifactChecks` with freshness and origin alignment rules. Export artifacts older than 24 hours, manifest timestamps ahead of the server clock, missing public origins when `NOTEFLARE_EXPORT_PUBLIC_URL` is set, or mismatched manifest/env origins all surface as readiness warnings.
+
+## Verification Evidence
+
+- `npx --yes pnpm@10.12.1 typecheck` passes after the final usage-adapter, comments/contact-settings, and schema-type changes.
+- `npx --yes pnpm@10.12.1 lint` passes after the final usage-adapter, comments/contact-settings, and schema-type changes.
+- `npx --yes pnpm@10.12.1 build` passes with Next.js 16.2.6 after the final changes. Route output includes public static/SSG pages, `/admin/maintenance`, `/admin/taxonomy`, `/api/admin/markdown/preview`, dynamic protected admin routes, dynamic API routes, and Next Proxy.
+- Local public smoke on `http://127.0.0.1:3100` returned HTTP 200 for `/`, `/posts/designing-a-blog-cms-that-respects-free-tier-limits`, `/rss.xml`, and `/admin/login`.
+- Local protected-admin smoke with `NOTEFLARE_DEMO_ADMIN=1` on `http://127.0.0.1:3101` returned HTTP 200 for `/admin`, `/admin/maintenance`, `/admin/taxonomy`, `/admin/comments`, and `POST /api/admin/markdown/preview`.
+- Dev servers used for smoke testing were stopped; ports 3100 and 3101 were confirmed closed during cleanup.
+- v1.1 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes after ignoring generated `out-static/**`.
+  - `npx --yes pnpm@10.12.1 build` passes with Next.js 16.2.6; public pages are static/SSG and admin/API routes remain dynamic.
+  - `npx --yes pnpm@10.12.1 export:static` passes, starts `http://127.0.0.1:3210`, exports 31 files to `out-static`, then stops the server.
+  - `out-static/noteflare-static-manifest.json` records format `noteflare-static-export-v1.1`, 19 page paths, 12 copied local assets, 31 files, and the expected warning when `NOTEFLARE_EXPORT_PUBLIC_URL` is unset.
+  - File checks passed for `out-static/index.html`, `out-static/rss.xml`, `out-static/sitemap.xml`, `out-static/noteflare-static-manifest.json`, `out-static/posts/designing-a-blog-cms-that-respects-free-tier-limits/index.html`, and `out-static/_next/static/chunks`.
+  - HTML/XML output check found no `localhost:3000` or actual `/_next/image` references in exported HTML/XML.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.2 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports the public static site, and runs `verify:static`.
+  - `out-static/noteflare-static-manifest.json` records format `noteflare-static-export-v1.2`, `staticExportMode: true`, 19 page paths, 12 copied local assets, 31 manifest files, and `postProcessReplacements` counts of `0` for admin links, comment forms, and contact forms because static-render mode removed them before post-processing.
+  - `out-static/contact/index.html` contains `data-noteflare-static-readonly="contact"`.
+  - Exported post HTML contains `data-noteflare-static-readonly="comments"` when comments are present.
+  - Static verification scanned exported HTML/XML and found no `localhost:3000`, `/_next/image`, public `/api` form/link, or public `/admin` link residue.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.3 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app after adding external asset settings.
+  - `npx --yes pnpm@10.12.1 check:static` passes after the v1.3 changes. It exports 31 manifest files and `verify:static` verifies 32 files in `out-static`.
+  - `out-static/noteflare-static-manifest.json` still records format `noteflare-static-export-v1.2`, `staticExportMode: true`, 19 page paths, 12 copied local assets, 31 manifest files, and zero post-process replacements.
+  - Targeted static search found no `cdn.jsdelivr.net`, `noteflare-script-*`, `noteflare-style-*`, `data-website-id`, or `data-domain` in exported HTML/XML with the default local asset settings.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.4 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app after adding builtin plugin runtime behavior.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 31 manifest files, and runs `verify:static`.
+  - `npx --yes pnpm@10.12.1 verify:static` passes independently and verifies 32 exported files in `out-static`.
+  - `out-static/noteflare-static-manifest.json` still records format `noteflare-static-export-v1.2`; no static manifest format change was required for v1.4.
+  - Targeted static search found `nf-code-frame`, `noteflare-code-copy`, `shiki`, and `application/ld+json` in exported HTML, confirming code-highlighting and SEO plugin runtime markers are present in the static artifact.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.5 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding structured plugin forms and SEO completeness hints.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app. Route output still includes `/admin/plugins`, `/admin/posts/new`, `/admin/posts/[id]`, public SSG pages, dynamic admin/API routes, and Next Proxy.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 31 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 32 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`; v1.5 changes do not alter public static artifact structure.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.6 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding live client-side SEO hints.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes after a sequential rerun. A first parallel attempt failed only because another `next build` was already running and holding Next's build lock.
+  - Static export now records 32 manifest files and `verify:static` verifies 33 files in `out-static`; the extra copied asset is the client chunk for the live SEO hint component.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.7 final verification on 2026-05-30:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding structured settings cards and Turnstile scenario wiring.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.8 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding row-based navigation/footer link editing.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.9 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding structured CDN asset-map editing.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.10 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after extracting shared CDN rules and adding CDN pre-save checks.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.11 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding configurable usage limit overrides.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.12 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding production readiness diagnostics.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.13 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding structured link pre-save validation.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.14 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after sharing public link rules across admin editing and settings mapping.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.15 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding server-side site setting normalization.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.16 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after replacing the `/links` placeholder with the configured link directory.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app; `/links` remains a static route with 5-minute revalidation.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Targeted static search of `out-static/links/index.html` found the configured directory content (`Friendly links`, navigation entries, `RSS`, and `Directory index`) while static verification continued to reject public `/admin` link residue.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.17 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after moving comment/contact API settings reads onto `mapSettings`.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.18 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding the `/links` static artifact verifier.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs the enhanced `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`, including the new `/links` manifest/page/content assertions.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.19 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding CDN runtime readiness diagnostics.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.20 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding static export public-origin readiness diagnostics.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - `npx --yes pnpm@10.12.1 check:static` passes. It builds with `NOTEFLARE_STATIC_EXPORT=1`, starts `http://127.0.0.1:3210`, exports 32 manifest files, and runs `verify:static`.
+  - `verify:static` verifies 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.21 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding strict static public-origin verification.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes and now warns when `NOTEFLARE_EXPORT_PUBLIC_URL` is absent.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`.
+  - Both default and strict static runs export 32 manifest files and verify 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.22 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding RSS/sitemap public-origin content assertions.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes and keeps the local public-origin warning behavior.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`; this run also exercises the new `rss.xml`/`sitemap.xml` content-origin checks.
+  - Static runs export 32 manifest files and verify 33 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.23 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding `/robots.txt` and static verification coverage.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app; route output includes static `/robots.txt`.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes and exports `/robots.txt`.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`; this run exercises robots public-origin rewrite checks too.
+  - Static runs export 33 manifest files and verify 34 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.24 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding manifest page-output completeness verification.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`.
+  - Static runs export 33 manifest files and verify 34 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after export.
+- v1.25 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding SEO manifest and robots sitemap checks.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app; route output still includes static `/robots.txt`, `/rss.xml`, and `/sitemap.xml`.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the public-origin robots sitemap assertion.
+  - Static runs export 33 manifest files and verify 34 exported files in `out-static`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.26 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding settings feedback query handling to all settings pages.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app; route output still includes all `/admin/settings/*` routes as dynamic admin pages and public `/robots.txt`, `/rss.xml`, and `/sitemap.xml` as static routes.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.27 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding asset manifest completeness checks.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the new `manifest.assets` output/file-list assertions in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.28 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding reverse output-file coverage checks.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the new reverse output-file coverage assertion in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.29 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding manifest schema validation.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising manifest schema validation in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.30 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding manifest metadata validation.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising manifest metadata validation in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.31 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding the static-mode zero post-process replacement gate.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the zero post-process replacement gate in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.32 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding sitemap/manifest public-page parity checks.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the sitemap/manifest parity checks in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.33 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding RSS/manifest post-page parity checks.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the RSS/manifest post-page parity checks in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.34 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 verify:static` passes against the existing static artifact after adding private-route boundary checks.
+  - `npx --yes pnpm@10.12.1 typecheck` passes.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`, exercising the private-route boundary checks in the production-origin path too.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.35 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding static export artifact readiness diagnostics.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app with no Turbopack NFT tracing warning after scoping maintenance-page manifest reads to the default `out-static` path.
+  - Local production smoke with `NOTEFLARE_DEMO_ADMIN=1` and `next start --hostname 127.0.0.1 --port 3102` returned HTTP 200 for `/admin/maintenance`; the rendered page contained `Static export artifact`, `Static artifact public origin`, `Static artifact warnings`, and `Last export`.
+  - Smoke server port `127.0.0.1:3102` was stopped and confirmed closed.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`; the resulting manifest gives the maintenance page a production-origin static artifact summary.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+- v1.36 final verification on 2026-05-31:
+  - `npx --yes pnpm@10.12.1 typecheck` passes after adding freshness and origin-alignment diagnostics.
+  - `npx --yes pnpm@10.12.1 lint` passes.
+  - `npx --yes pnpm@10.12.1 build` passes for the normal dynamic app with no Turbopack NFT tracing warning.
+  - Local production smoke with `NOTEFLARE_DEMO_ADMIN=1` and `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` returned HTTP 200 for `/admin/maintenance`; the rendered page contained `Static artifact origin matches env` and `within 24 hours`.
+  - Local production smoke with `NOTEFLARE_DEMO_ADMIN=1` and `NOTEFLARE_EXPORT_PUBLIC_URL=https://static.example.org` returned HTTP 200 for `/admin/maintenance`; the rendered page contained `Static artifact origin differs from env` and showed both the manifest origin and current env origin.
+  - Smoke server port `127.0.0.1:3102` was stopped and confirmed closed.
+  - Default `npx --yes pnpm@10.12.1 check:static` passes, warns only because `NOTEFLARE_EXPORT_PUBLIC_URL` is unset, exports 33 manifest files, and verifies 34 exported files.
+  - Strict static publish verification passes with `NOTEFLARE_EXPORT_PUBLIC_URL=https://example.com` and `NOTEFLARE_REQUIRE_EXPORT_PUBLIC_URL=1`; the resulting manifest keeps the maintenance page in the fresh, origin-aligned success state.
+  - Static manifest format remains `noteflare-static-export-v1.2`.
+  - Port `127.0.0.1:3210` was confirmed closed after both default and strict static checks.
+
+## Residual Production Setup
+
+- Create the real Supabase project, run all files in `supabase/migrations/`, and promote an administrator using `supabase/seed.sql`.
+- Configure Vercel/Supabase/Turnstile/provider-token environment variables from `.env.example`.
+- Create the Supabase Storage bucket expected by the media upload form, default `public`.
+- Deploy to Vercel and repeat the release checks in `docs/deployment-operations-v1.md`.
+- For static-site publishing, set `NOTEFLARE_EXPORT_PUBLIC_URL` to the final public origin before `export:static`; otherwise RSS and sitemap keep the local crawl origin and the manifest records a warning.
+- Optional future work beyond v1.36: richer visual regression tests, production Playwright coverage, optional media mirroring for remote images, an admin-side external asset health/history panel, and browser visual QA for structured settings pages.

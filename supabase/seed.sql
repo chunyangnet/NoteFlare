@@ -1,0 +1,6 @@
+-- Optional local seed.
+-- Create a Supabase auth user first, then promote it with:
+--
+-- insert into public.profiles (id, email, display_name, role)
+-- values ('<auth-user-uuid>', 'admin@example.com', 'Admin', 'admin')
+-- on conflict (id) do update set role = 'admin', updated_at = now();

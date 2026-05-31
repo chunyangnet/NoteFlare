@@ -1,0 +1,10 @@
+.next/
+node_modules/
+out/
+out-static/
+dist/
+coverage/
+.env
+.env*.local
+*.log
+pnpm-debug.log*
